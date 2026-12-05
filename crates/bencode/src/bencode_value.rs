@@ -1,4 +1,9 @@
-use std::{collections::HashMap, fmt::Display, marker::PhantomData};
+use alloc::{format, vec::Vec};
+#[cfg(not(feature = "std"))]
+use core::cmp::Ord as DictKey;
+#[cfg(feature = "std")]
+use core::hash::Hash as DictKey;
+use core::{fmt::Display, marker::PhantomData};
 
 use buffers::{ByteBuf, ByteBufOwned};
 use bytes::Bytes;
@@ -7,16 +12,23 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::deserialize::from_bytes;
 
+/// Dynamic dictionaries use a hash map when `std` is enabled.
+#[cfg(feature = "std")]
+pub type BencodeDict<K, V> = std::collections::HashMap<K, V>;
+/// Dynamic dictionaries use an ordered map on alloc-only targets.
+#[cfg(not(feature = "std"))]
+pub type BencodeDict<K, V> = alloc::collections::BTreeMap<K, V>;
+
 pub fn dyn_from_bytes<'de, BufT>(
     buf: &'de [u8],
 ) -> Result<BencodeValue<BufT>, crate::deserialize::ErrorWithContext<'de>>
 where
-    BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+    BufT: From<&'de [u8]> + DictKey + Eq,
 {
     from_bytes(buf)
 }
 
-impl<BufT: serde::Serialize + Eq + std::hash::Hash> serde::Serialize for BencodeValue<BufT> {
+impl<BufT: serde::Serialize + Eq + DictKey> serde::Serialize for BencodeValue<BufT> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
@@ -32,7 +44,7 @@ impl<BufT: serde::Serialize + Eq + std::hash::Hash> serde::Serialize for Bencode
 
 impl<'de, BufT> serde::de::Deserialize<'de> for BencodeValue<BufT>
 where
-    BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+    BufT: From<&'de [u8]> + DictKey + Eq,
 {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -44,11 +56,11 @@ where
 
         impl<'de, BufT> serde::de::Visitor<'de> for Visitor<BufT>
         where
-            BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+            BufT: From<&'de [u8]> + DictKey + Eq,
         {
             type Value = BencodeValue<BufT>;
 
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            fn expecting(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
                 write!(formatter, "a bencode value")
             }
 
@@ -81,12 +93,12 @@ where
             where
                 A: serde::de::MapAccess<'de>,
             {
-                let mut hmap = HashMap::new();
+                let mut entries = BencodeDict::new();
                 while let Some(key) = map.next_key::<&'de [u8]>()? {
                     let value = map.next_value()?;
-                    hmap.insert(BufT::from(key), value);
+                    entries.insert(BufT::from(key), value);
                 }
-                Ok(BencodeValue::Dict(hmap))
+                Ok(BencodeValue::Dict(entries))
             }
         }
 
@@ -100,28 +112,28 @@ where
 // Useful for debugging.
 
 #[derive(PartialEq, Eq)]
-pub enum BencodeValue<BufT: std::hash::Hash + Eq> {
+pub enum BencodeValue<BufT: DictKey + Eq> {
     Bytes(BufT),
     Integer(i64),
     List(Vec<BencodeValue<BufT>>),
-    Dict(HashMap<BufT, BencodeValue<BufT>>),
+    Dict(BencodeDict<BufT, BencodeValue<BufT>>),
 }
 
-impl<BufT: std::fmt::Debug + std::hash::Hash + Eq> std::fmt::Debug for BencodeValue<BufT> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<BufT: core::fmt::Debug + DictKey + Eq> core::fmt::Debug for BencodeValue<BufT> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            BencodeValue::Bytes(b) => std::fmt::Debug::fmt(b, f),
-            BencodeValue::Integer(i) => std::fmt::Debug::fmt(i, f),
-            BencodeValue::List(l) => std::fmt::Debug::fmt(l, f),
-            BencodeValue::Dict(d) => std::fmt::Debug::fmt(d, f),
+            BencodeValue::Bytes(b) => core::fmt::Debug::fmt(b, f),
+            BencodeValue::Integer(i) => core::fmt::Debug::fmt(i, f),
+            BencodeValue::List(l) => core::fmt::Debug::fmt(l, f),
+            BencodeValue::Dict(d) => core::fmt::Debug::fmt(d, f),
         }
     }
 }
 
 impl<BufT> CloneToOwned for BencodeValue<BufT>
 where
-    BufT: CloneToOwned + std::hash::Hash + Eq,
-    <BufT as CloneToOwned>::Target: Eq + std::hash::Hash,
+    BufT: CloneToOwned + DictKey + Eq,
+    <BufT as CloneToOwned>::Target: Eq + DictKey,
 {
     type Target = BencodeValue<<BufT as CloneToOwned>::Target>;
 
@@ -139,7 +151,7 @@ pub type BencodeValueBorrowed<'a> = BencodeValue<ByteBuf<'a>>;
 pub type BencodeValueOwned = BencodeValue<ByteBufOwned>;
 
 // A wrapper to deserialize dyn values as strings.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AsDisplay<T>(T);
 
 impl<'de, T> From<&'de [u8]> for AsDisplay<T>
@@ -178,39 +190,27 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::serialize::bencode_serialize_to_writer;
-
     use super::*;
-    use std::io::Read;
+    use crate::bencode_serialize_to_vec;
+
+    const TORRENT: &[u8] =
+        include_bytes!("../../librqbit/resources/ubuntu-21.04-desktop-amd64.iso.torrent");
 
     #[test]
     fn test_deserialize_torrent_dyn() {
-        let mut buf = Vec::new();
-        let filename = "../librqbit/resources/ubuntu-21.04-desktop-amd64.iso.torrent";
-        std::fs::File::open(filename)
-            .unwrap()
-            .read_to_end(&mut buf)
-            .unwrap();
-
-        let torrent_borrowed: BencodeValueBorrowed = from_bytes(&buf).unwrap();
-        let torrent_owned: BencodeValueOwned = from_bytes(&buf).unwrap();
-        dbg!(torrent_borrowed);
-        dbg!(torrent_owned);
+        let buf = TORRENT;
+        dyn_from_bytes::<AsDisplay<ByteBuf>>(buf).unwrap();
+        let torrent_borrowed: BencodeValueBorrowed = from_bytes(buf).unwrap();
+        let torrent_owned: BencodeValueOwned = from_bytes(buf).unwrap();
+        assert_eq!(torrent_borrowed.clone_to_owned(None), torrent_owned);
     }
 
     #[test]
     fn test_serialize_torrent_dyn() {
-        let mut buf = Vec::new();
-        let filename = "../librqbit/resources/ubuntu-21.04-desktop-amd64.iso.torrent";
-        std::fs::File::open(filename)
-            .unwrap()
-            .read_to_end(&mut buf)
-            .unwrap();
-
-        let torrent: BencodeValueBorrowed = from_bytes(&buf).unwrap();
+        let torrent: BencodeValueBorrowed = from_bytes(TORRENT).unwrap();
 
         let mut buf = Vec::<u8>::new();
-        bencode_serialize_to_writer(&torrent, &mut buf).unwrap();
+        bencode_serialize_to_vec(&torrent, &mut buf).unwrap();
 
         let new_torrent = from_bytes(&buf).unwrap();
         assert_eq!(torrent, new_torrent);
@@ -229,7 +229,7 @@ mod tests {
             missing: None,
         };
         let mut buf = Vec::<u8>::new();
-        bencode_serialize_to_writer(&test, &mut buf).unwrap();
+        bencode_serialize_to_vec(&test, &mut buf).unwrap();
         assert_eq!(&buf, b"d2:f1i100ee");
     }
 }
