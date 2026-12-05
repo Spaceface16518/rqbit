@@ -1,9 +1,11 @@
+use alloc::{boxed::Box, string::ToString, vec::Vec};
 use serde::{Serialize, Serializer, ser::Impossible};
 
 use buffers::ByteBufOwned;
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
+    #[cfg(feature = "std")]
     #[error(transparent)]
     Io(std::io::Error),
     #[error("{0}")]
@@ -15,18 +17,51 @@ pub enum Error {
 impl serde::ser::Error for Error {
     fn custom<T>(msg: T) -> Self
     where
-        T: std::fmt::Display,
+        T: core::fmt::Display,
     {
         Error::Custom(Box::new(msg.to_string().into_boxed_str()))
     }
 }
 
-struct BencodeSerializer<W: std::io::Write> {
+trait Output {
+    fn put_bytes(&mut self, bytes: &[u8]) -> Result<(), Error>;
+    fn put_fmt(&mut self, args: core::fmt::Arguments<'_>) -> Result<(), Error>;
+}
+
+#[cfg(feature = "std")]
+impl<W: std::io::Write> Output for W {
+    fn put_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.write_all(bytes).map_err(Error::Io)
+    }
+    fn put_fmt(&mut self, args: core::fmt::Arguments<'_>) -> Result<(), Error> {
+        self.write_fmt(args).map_err(Error::Io)
+    }
+}
+
+#[cfg(not(feature = "std"))]
+impl Output for &mut Vec<u8> {
+    fn put_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.extend_from_slice(bytes);
+        Ok(())
+    }
+    fn put_fmt(&mut self, args: core::fmt::Arguments<'_>) -> Result<(), Error> {
+        struct Text<'a>(&'a mut Vec<u8>);
+        impl core::fmt::Write for Text<'_> {
+            fn write_str(&mut self, text: &str) -> core::fmt::Result {
+                self.0.extend_from_slice(text.as_bytes());
+                Ok(())
+            }
+        }
+        core::fmt::write(&mut Text(self), args).map_err(|_| Error::Text(&"formatting failed"))
+    }
+}
+
+struct BencodeSerializer<W: Output> {
     writer: W,
     hack_no_bytestring_prefix: bool,
 }
 
-impl<W: std::io::Write> BencodeSerializer<W> {
+impl<W: Output> BencodeSerializer<W> {
     pub fn new(writer: W) -> Self {
         Self {
             writer,
@@ -34,15 +69,15 @@ impl<W: std::io::Write> BencodeSerializer<W> {
         }
     }
     fn write_raw(&mut self, buf: &[u8]) -> Result<(), Error> {
-        self.writer.write_all(buf).map_err(Error::Io)
+        self.writer.put_bytes(buf)
     }
     fn write_fmt(&mut self, fmt: core::fmt::Arguments<'_>) -> Result<(), Error> {
-        self.writer.write_fmt(fmt).map_err(Error::Io)
+        self.writer.put_fmt(fmt)
     }
     fn write_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.write_raw(&[byte])
     }
-    fn write_number<N: std::fmt::Display>(&mut self, number: N) -> Result<(), Error> {
+    fn write_number<N: core::fmt::Display>(&mut self, number: N) -> Result<(), Error> {
         self.write_fmt(format_args!("i{number}e"))
     }
     fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
@@ -53,10 +88,10 @@ impl<W: std::io::Write> BencodeSerializer<W> {
     }
 }
 
-struct SerializeSeq<'ser, W: std::io::Write> {
+struct SerializeSeq<'ser, W: Output> {
     ser: &'ser mut BencodeSerializer<W>,
 }
-impl<W: std::io::Write> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
+impl<W: Output> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -73,10 +108,10 @@ impl<W: std::io::Write> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
     }
 }
 
-struct SerializeTuple<'ser, W: std::io::Write> {
+struct SerializeTuple<'ser, W: Output> {
     ser: &'ser mut BencodeSerializer<W>,
 }
-impl<W: std::io::Write> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
+impl<W: Output> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -93,12 +128,12 @@ impl<W: std::io::Write> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
     }
 }
 
-struct SerializeMap<'ser, W: std::io::Write> {
+struct SerializeMap<'ser, W: Output> {
     ser: &'ser mut BencodeSerializer<W>,
     tmp: Vec<(ByteBufOwned, ByteBufOwned)>,
     last_key: Option<ByteBufOwned>,
 }
-impl<W: std::io::Write> serde::ser::SerializeMap for SerializeMap<'_, W> {
+impl<W: Output> serde::ser::SerializeMap for SerializeMap<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -138,11 +173,11 @@ impl<W: std::io::Write> serde::ser::SerializeMap for SerializeMap<'_, W> {
     }
 }
 
-struct SerializeStruct<'ser, W: std::io::Write> {
+struct SerializeStruct<'ser, W: Output> {
     ser: &'ser mut BencodeSerializer<W>,
     tmp: Vec<(&'static str, ByteBufOwned)>,
 }
-impl<W: std::io::Write> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
+impl<W: Output> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -168,7 +203,7 @@ impl<W: std::io::Write> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
     }
 }
 
-impl<'ser, W: std::io::Write> Serializer for &'ser mut BencodeSerializer<W> {
+impl<'ser, W: Output> Serializer for &'ser mut BencodeSerializer<W> {
     type Ok = ();
     type Error = Error;
     type SerializeSeq = SerializeSeq<'ser, W>;
@@ -352,6 +387,12 @@ impl<'ser, W: std::io::Write> Serializer for &'ser mut BencodeSerializer<W> {
     }
 }
 
+/// Append the encoded value to an existing byte buffer.
+pub fn bencode_serialize_to_vec<T: Serialize>(value: T, out: &mut Vec<u8>) -> Result<(), Error> {
+    value.serialize(&mut BencodeSerializer::new(out))
+}
+
+#[cfg(feature = "std")]
 pub fn bencode_serialize_to_writer<T: Serialize, W: std::io::Write>(
     value: T,
     writer: &mut W,
@@ -363,15 +404,23 @@ pub fn bencode_serialize_to_writer<T: Serialize, W: std::io::Write>(
 
 #[cfg(test)]
 mod tests {
+    use alloc::{vec, vec::Vec};
     use buffers::{ByteBuf, ByteBufOwned};
     use serde::Serialize;
 
-    use crate::bencode_serialize_to_writer;
+    use crate::bencode_serialize_to_vec;
 
     fn ser<T: Serialize>(value: T) -> Result<ByteBufOwned, crate::SerializeError> {
         let mut vec = Vec::new();
-        bencode_serialize_to_writer(&value, &mut vec)?;
+        bencode_serialize_to_vec(&value, &mut vec)?;
         Ok(vec.into())
+    }
+
+    #[test]
+    fn appends_binary_data_to_existing_buffer() {
+        let mut out = vec![b'l'];
+        bencode_serialize_to_vec(ByteBuf(b"\0\xff"), &mut out).unwrap();
+        assert_eq!(out, b"l2:\0\xff");
     }
 
     #[test]
@@ -421,7 +470,7 @@ mod tests {
 
     #[test]
     fn test_dict() {
-        use std::collections::BTreeMap;
+        use alloc::collections::BTreeMap;
         let mut m = BTreeMap::new();
         m.insert(ByteBuf(b"key"), ByteBuf(b"value"));
         m.insert(ByteBuf(b"key2"), ByteBuf(b"value2"));
