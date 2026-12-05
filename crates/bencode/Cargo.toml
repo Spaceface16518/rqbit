@@ -8,13 +8,18 @@ documentation = "https://docs.rs/librqbit-bencode"
 repository = "https://github.com/ikatson/rqbit"
 readme = "README.md"
 
+[features]
+default = ["std"]
+std = ["serde/std", "buffers/std", "clone_to_owned/std", "bytes/std", "atoi/std", "thiserror/std", "arrayvec/std", "anyhow/std", "no_std_io2/std"]
+
 [dependencies]
-serde.workspace = true
+serde = { version = "1", default-features = false, features = ["alloc"] }
 serde_derive.workspace = true
 buffers.workspace = true
 clone_to_owned.workspace = true
-bytes.workspace = true
-atoi.workspace = true
-thiserror.workspace = true
+bytes = { version = "1", default-features = false }
+atoi = { version = "3", default-features = false }
+thiserror = { version = "2", default-features = false }
 arrayvec.workspace = true
-anyhow.workspace = true
+anyhow = { version = "1", default-features = false }
+no_std_io2 = { version = "0.9", features = ["alloc"] }

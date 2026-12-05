@@ -3117,6 +3117,7 @@ dependencies = [
  "bytes",
  "librqbit-buffers",
  "librqbit-clone-to-owned",
+ "no_std_io2",
  "serde",
  "serde_derive",
  "thiserror 2.0.21",
@@ -3693,6 +3694,15 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+]
+
+[[package]]
+name = "no_std_io2"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "418abd1b6d34fbf6cae440dc874771b0525a604428704c76e48b29a5e67b8003"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

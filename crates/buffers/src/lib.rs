@@ -1,9 +1,14 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
 // This crate used for making working with &[u8] or Vec<u8> generic in other parts of librqbit,
 // for nicer display of binary data etc.
 //
 // Not useful outside of librqbit.
 
-use std::borrow::Borrow;
+use alloc::{borrow::ToOwned, vec::Vec};
+use core::borrow::Borrow;
 
 use bytes::Bytes;
 use serde::{Deserializer, Serialize};
@@ -21,7 +26,7 @@ pub struct ByteBuf<'a>(pub &'a [u8]);
 pub trait ByteBufT:
     AsRef<[u8]>
     + Default
-    + std::hash::Hash
+    + core::hash::Hash
     + Serialize
     + Eq
     + core::fmt::Debug
@@ -35,8 +40,8 @@ impl ByteBufT for ByteBufOwned {}
 impl ByteBufT for ByteBuf<'_> {}
 
 struct HexBytes<'a>(&'a [u8]);
-impl std::fmt::Display for HexBytes<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for HexBytes<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         for byte in self.0 {
             write!(f, "{byte:02x?}")?;
         }
@@ -44,14 +49,18 @@ impl std::fmt::Display for HexBytes<'_> {
     }
 }
 
-fn debug_bytes(b: &[u8], f: &mut std::fmt::Formatter<'_>, debug_strings: bool) -> std::fmt::Result {
+fn debug_bytes(
+    b: &[u8],
+    f: &mut core::fmt::Formatter<'_>,
+    debug_strings: bool,
+) -> core::fmt::Result {
     if b.is_empty() {
         return Ok(());
     }
     if b.iter().all(|b| *b == 0) {
         return write!(f, "<{} bytes, all zeroes>", b.len());
     }
-    match std::str::from_utf8(b) {
+    match core::str::from_utf8(b) {
         Ok(s) => {
             if debug_strings {
                 return write!(f, "{s:?}");
@@ -70,26 +79,26 @@ fn debug_bytes(b: &[u8], f: &mut std::fmt::Formatter<'_>, debug_strings: bool) -
     write!(f, "<{} bytes>", b.len())
 }
 
-impl std::fmt::Debug for ByteBuf<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for ByteBuf<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         debug_bytes(self.0, f, true)
     }
 }
 
-impl std::fmt::Display for ByteBuf<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for ByteBuf<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         debug_bytes(self.0, f, false)
     }
 }
 
-impl std::fmt::Debug for ByteBufOwned {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for ByteBufOwned {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         debug_bytes(&self.0, f, true)
     }
 }
 
-impl std::fmt::Display for ByteBufOwned {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for ByteBufOwned {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         debug_bytes(&self.0, f, false)
     }
 }
@@ -125,25 +134,25 @@ impl CloneToOwned for ByteBufOwned {
     }
 }
 
-impl std::convert::AsRef<[u8]> for ByteBuf<'_> {
+impl core::convert::AsRef<[u8]> for ByteBuf<'_> {
     fn as_ref(&self) -> &[u8] {
         self.0
     }
 }
 
-impl std::convert::AsRef<[u8]> for ByteBufOwned {
+impl core::convert::AsRef<[u8]> for ByteBufOwned {
     fn as_ref(&self) -> &[u8] {
         &self.0
     }
 }
 
-impl std::borrow::Borrow<[u8]> for ByteBufOwned {
+impl core::borrow::Borrow<[u8]> for ByteBufOwned {
     fn borrow(&self) -> &[u8] {
         &self.0
     }
 }
 
-impl std::borrow::Borrow<[u8]> for ByteBuf<'_> {
+impl core::borrow::Borrow<[u8]> for ByteBuf<'_> {
     fn borrow(&self) -> &[u8] {
         self.0
     }
@@ -201,7 +210,7 @@ impl<'de> serde::de::Deserialize<'de> for ByteBufOwned {
         impl serde::de::Visitor<'_> for Visitor {
             type Value = ByteBufOwned;
 
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            fn expecting(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
                 formatter.write_str("byte string")
             }
             fn visit_bytes<E>(self, v: &[u8]) -> Result<Self::Value, E>

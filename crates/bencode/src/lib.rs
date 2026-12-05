@@ -1,3 +1,12 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
+//! Serde bencode with borrowed input and raw encoded values. Disabling the
+//! default `std` feature uses `alloc`, BTreeMap dictionaries and no_std_io2 writers.
+extern crate alloc;
+
+#[cfg(all(test, not(feature = "std")))]
+extern crate std;
+
 mod bencode_value;
 mod deserialize;
 pub mod raw_value;

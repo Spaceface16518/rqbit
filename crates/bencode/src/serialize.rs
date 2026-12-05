@@ -1,3 +1,5 @@
+use alloc::{boxed::Box, string::ToString, vec::Vec};
+use no_std_io2::io;
 use serde::{Serialize, Serializer, ser::Impossible};
 
 use buffers::ByteBufOwned;
@@ -5,7 +7,7 @@ use buffers::ByteBufOwned;
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
     #[error(transparent)]
-    Io(std::io::Error),
+    Io(io::Error),
     #[error("{0}")]
     Custom(Box<Box<str>>), // double box to reduce size
     #[error("{0}")]
@@ -15,18 +17,18 @@ pub enum Error {
 impl serde::ser::Error for Error {
     fn custom<T>(msg: T) -> Self
     where
-        T: std::fmt::Display,
+        T: core::fmt::Display,
     {
         Error::Custom(Box::new(msg.to_string().into_boxed_str()))
     }
 }
 
-struct BencodeSerializer<W: std::io::Write> {
+struct BencodeSerializer<W: io::Write> {
     writer: W,
     hack_no_bytestring_prefix: bool,
 }
 
-impl<W: std::io::Write> BencodeSerializer<W> {
+impl<W: io::Write> BencodeSerializer<W> {
     pub fn new(writer: W) -> Self {
         Self {
             writer,
@@ -42,7 +44,7 @@ impl<W: std::io::Write> BencodeSerializer<W> {
     fn write_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.write_raw(&[byte])
     }
-    fn write_number<N: std::fmt::Display>(&mut self, number: N) -> Result<(), Error> {
+    fn write_number<N: core::fmt::Display>(&mut self, number: N) -> Result<(), Error> {
         self.write_fmt(format_args!("i{number}e"))
     }
     fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
@@ -53,10 +55,10 @@ impl<W: std::io::Write> BencodeSerializer<W> {
     }
 }
 
-struct SerializeSeq<'ser, W: std::io::Write> {
+struct SerializeSeq<'ser, W: io::Write> {
     ser: &'ser mut BencodeSerializer<W>,
 }
-impl<W: std::io::Write> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
+impl<W: io::Write> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -73,10 +75,10 @@ impl<W: std::io::Write> serde::ser::SerializeSeq for SerializeSeq<'_, W> {
     }
 }
 
-struct SerializeTuple<'ser, W: std::io::Write> {
+struct SerializeTuple<'ser, W: io::Write> {
     ser: &'ser mut BencodeSerializer<W>,
 }
-impl<W: std::io::Write> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
+impl<W: io::Write> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -93,12 +95,12 @@ impl<W: std::io::Write> serde::ser::SerializeTuple for SerializeTuple<'_, W> {
     }
 }
 
-struct SerializeMap<'ser, W: std::io::Write> {
+struct SerializeMap<'ser, W: io::Write> {
     ser: &'ser mut BencodeSerializer<W>,
     tmp: Vec<(ByteBufOwned, ByteBufOwned)>,
     last_key: Option<ByteBufOwned>,
 }
-impl<W: std::io::Write> serde::ser::SerializeMap for SerializeMap<'_, W> {
+impl<W: io::Write> serde::ser::SerializeMap for SerializeMap<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -138,11 +140,11 @@ impl<W: std::io::Write> serde::ser::SerializeMap for SerializeMap<'_, W> {
     }
 }
 
-struct SerializeStruct<'ser, W: std::io::Write> {
+struct SerializeStruct<'ser, W: io::Write> {
     ser: &'ser mut BencodeSerializer<W>,
     tmp: Vec<(&'static str, ByteBufOwned)>,
 }
-impl<W: std::io::Write> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
+impl<W: io::Write> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
     type Ok = ();
 
     type Error = Error;
@@ -168,7 +170,7 @@ impl<W: std::io::Write> serde::ser::SerializeStruct for SerializeStruct<'_, W> {
     }
 }
 
-impl<'ser, W: std::io::Write> Serializer for &'ser mut BencodeSerializer<W> {
+impl<'ser, W: io::Write> Serializer for &'ser mut BencodeSerializer<W> {
     type Ok = ();
     type Error = Error;
     type SerializeSeq = SerializeSeq<'ser, W>;
@@ -352,7 +354,7 @@ impl<'ser, W: std::io::Write> Serializer for &'ser mut BencodeSerializer<W> {
     }
 }
 
-pub fn bencode_serialize_to_writer<T: Serialize, W: std::io::Write>(
+pub fn bencode_serialize_to_writer<T: Serialize, W: io::Write>(
     value: T,
     writer: &mut W,
 ) -> Result<(), Error> {
@@ -363,6 +365,7 @@ pub fn bencode_serialize_to_writer<T: Serialize, W: std::io::Write>(
 
 #[cfg(test)]
 mod tests {
+    use alloc::{vec, vec::Vec};
     use buffers::{ByteBuf, ByteBufOwned};
     use serde::Serialize;
 
@@ -421,7 +424,7 @@ mod tests {
 
     #[test]
     fn test_dict() {
-        use std::collections::BTreeMap;
+        use alloc::collections::BTreeMap;
         let mut m = BTreeMap::new();
         m.insert(ByteBuf(b"key"), ByteBuf(b"value"));
         m.insert(ByteBuf(b"key2"), ByteBuf(b"value2"));

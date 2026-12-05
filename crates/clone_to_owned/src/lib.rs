@@ -1,3 +1,7 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
 // These are helpers for objects that can be borrowed, but can be made owned while changing the type.
 // The difference between e.g. Cow and CloneToOwned, is that we can implement it recursively for owned types.
 //
@@ -6,8 +10,10 @@
 // This lets us express types like TorrentMetaInfo<&[u8]> for zero-copy metadata about a bencode buffer in memory,
 // but to have one-line conversion for it into TorrentMetaInfo<Vec<u8>> so that we can store it later somewhere.
 
+use alloc::{collections::BTreeMap, vec::Vec};
 use bytes::Bytes;
-use std::collections::{BTreeMap, HashMap};
+#[cfg(feature = "std")]
+use std::collections::HashMap;
 
 pub trait CloneToOwned {
     type Target;
@@ -55,6 +61,7 @@ impl CloneToOwned for u32 {
     }
 }
 
+#[cfg(feature = "std")]
 impl<K, V> CloneToOwned for HashMap<K, V>
 where
     K: CloneToOwned,

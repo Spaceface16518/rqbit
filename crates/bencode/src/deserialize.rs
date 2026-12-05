@@ -1,4 +1,9 @@
-use std::marker::PhantomData;
+use alloc::{
+    boxed::Box,
+    format,
+    string::{String, ToString},
+};
+use core::marker::PhantomData;
 
 use arrayvec::ArrayVec;
 use atoi::{FromRadix10, FromRadix10Signed};
@@ -188,8 +193,8 @@ impl ErrorWithContext<'_> {
     }
 }
 
-impl std::fmt::Display for ErrorWithContext<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for ErrorWithContext<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         for (id, ctx_key) in self.ctx.iter().copied().enumerate() {
             if id > 0 {
                 write!(f, " -> {ctx_key:?}")?;
@@ -204,8 +209,8 @@ impl std::fmt::Display for ErrorWithContext<'_> {
     }
 }
 
-impl std::error::Error for ErrorWithContext<'_> {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl core::error::Error for ErrorWithContext<'_> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         Some(&self.kind)
     }
 }
@@ -213,7 +218,7 @@ impl std::error::Error for ErrorWithContext<'_> {
 impl serde::de::Error for Error {
     fn custom<T>(msg: T) -> Self
     where
-        T: std::fmt::Display,
+        T: core::fmt::Display,
     {
         Self::Custom(Box::new(msg.to_string()))
     }
@@ -328,7 +333,7 @@ impl<'de> serde::de::Deserializer<'de> for &mut BencodeDeserializer<'de> {
         V: serde::de::Visitor<'de>,
     {
         let b = self.parse_bytes()?;
-        let s = std::str::from_utf8(b).map_err(|_| Error::InvalidUtf8)?;
+        let s = core::str::from_utf8(b).map_err(|_| Error::InvalidUtf8)?;
         visitor.visit_borrowed_str(s)
     }
 
@@ -635,7 +640,7 @@ where
         {
             type Value = WithRawBytes<T, Buf>;
 
-            fn expecting(&self, fmt: &mut std::fmt::Formatter) -> std::fmt::Result {
+            fn expecting(&self, fmt: &mut core::fmt::Formatter) -> core::fmt::Result {
                 fmt.write_str("WithRawBytes only works with librqbit_bencode")
             }
 
@@ -668,6 +673,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use alloc::{format, vec, vec::Vec};
     use buffers::{ByteBuf, ByteBufOwned};
 
     use super::{DEFAULT_MAX_DEPTH, Error};
@@ -780,7 +786,7 @@ mod tests {
 
     #[test]
     fn test_dict() {
-        use std::collections::BTreeMap;
+        use alloc::collections::BTreeMap;
         let mut m = BTreeMap::new();
         m.insert(ByteBuf(b"key"), ByteBuf(b"value"));
         m.insert(ByteBuf(b"key2"), ByteBuf(b"value2"));
@@ -827,7 +833,7 @@ mod tests {
             let mut v = vec![b'l'; depth];
             v.push(b'i');
             v.extend_from_slice(b"42e");
-            v.extend(std::iter::repeat_n(b'e', depth));
+            v.extend(core::iter::repeat_n(b'e', depth));
             v
         }
 
@@ -853,7 +859,7 @@ mod tests {
         fn nested(depth: usize) -> Vec<u8> {
             let mut v = vec![b'l'; depth];
             v.extend_from_slice(b"i0e");
-            v.extend(std::iter::repeat_n(b'e', depth));
+            v.extend(core::iter::repeat_n(b'e', depth));
             v
         }
 

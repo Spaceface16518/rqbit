@@ -1,4 +1,11 @@
-use std::{collections::HashMap, fmt::Display, marker::PhantomData};
+#[cfg(not(feature = "std"))]
+use alloc::collections::BTreeMap as Dict;
+use alloc::{format, vec::Vec};
+#[cfg(not(feature = "std"))]
+use core::cmp::Ord as DictKey;
+use core::{fmt::Display, marker::PhantomData};
+#[cfg(feature = "std")]
+use std::{collections::HashMap as Dict, hash::Hash as DictKey};
 
 use buffers::{ByteBuf, ByteBufOwned};
 use bytes::Bytes;
@@ -11,12 +18,12 @@ pub fn dyn_from_bytes<'de, BufT>(
     buf: &'de [u8],
 ) -> Result<BencodeValue<BufT>, crate::deserialize::ErrorWithContext<'de>>
 where
-    BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+    BufT: From<&'de [u8]> + DictKey + Eq,
 {
     from_bytes(buf)
 }
 
-impl<BufT: serde::Serialize + Eq + std::hash::Hash> serde::Serialize for BencodeValue<BufT> {
+impl<BufT: serde::Serialize + Eq + DictKey> serde::Serialize for BencodeValue<BufT> {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
@@ -32,7 +39,7 @@ impl<BufT: serde::Serialize + Eq + std::hash::Hash> serde::Serialize for Bencode
 
 impl<'de, BufT> serde::de::Deserialize<'de> for BencodeValue<BufT>
 where
-    BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+    BufT: From<&'de [u8]> + DictKey + Eq,
 {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -44,11 +51,11 @@ where
 
         impl<'de, BufT> serde::de::Visitor<'de> for Visitor<BufT>
         where
-            BufT: From<&'de [u8]> + std::hash::Hash + Eq,
+            BufT: From<&'de [u8]> + DictKey + Eq,
         {
             type Value = BencodeValue<BufT>;
 
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            fn expecting(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
                 write!(formatter, "a bencode value")
             }
 
@@ -81,7 +88,7 @@ where
             where
                 A: serde::de::MapAccess<'de>,
             {
-                let mut hmap = HashMap::new();
+                let mut hmap = Dict::new();
                 while let Some(key) = map.next_key::<&'de [u8]>()? {
                     let value = map.next_value()?;
                     hmap.insert(BufT::from(key), value);
@@ -100,28 +107,28 @@ where
 // Useful for debugging.
 
 #[derive(PartialEq, Eq)]
-pub enum BencodeValue<BufT: std::hash::Hash + Eq> {
+pub enum BencodeValue<BufT: DictKey + Eq> {
     Bytes(BufT),
     Integer(i64),
     List(Vec<BencodeValue<BufT>>),
-    Dict(HashMap<BufT, BencodeValue<BufT>>),
+    Dict(Dict<BufT, BencodeValue<BufT>>),
 }
 
-impl<BufT: std::fmt::Debug + std::hash::Hash + Eq> std::fmt::Debug for BencodeValue<BufT> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<BufT: core::fmt::Debug + DictKey + Eq> core::fmt::Debug for BencodeValue<BufT> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            BencodeValue::Bytes(b) => std::fmt::Debug::fmt(b, f),
-            BencodeValue::Integer(i) => std::fmt::Debug::fmt(i, f),
-            BencodeValue::List(l) => std::fmt::Debug::fmt(l, f),
-            BencodeValue::Dict(d) => std::fmt::Debug::fmt(d, f),
+            BencodeValue::Bytes(b) => core::fmt::Debug::fmt(b, f),
+            BencodeValue::Integer(i) => core::fmt::Debug::fmt(i, f),
+            BencodeValue::List(l) => core::fmt::Debug::fmt(l, f),
+            BencodeValue::Dict(d) => core::fmt::Debug::fmt(d, f),
         }
     }
 }
 
 impl<BufT> CloneToOwned for BencodeValue<BufT>
 where
-    BufT: CloneToOwned + std::hash::Hash + Eq,
-    <BufT as CloneToOwned>::Target: Eq + std::hash::Hash,
+    BufT: CloneToOwned + DictKey + Eq,
+    <BufT as CloneToOwned>::Target: Eq + DictKey,
 {
     type Target = BencodeValue<<BufT as CloneToOwned>::Target>;
 
@@ -181,7 +188,7 @@ mod tests {
     use crate::serialize::bencode_serialize_to_writer;
 
     use super::*;
-    use std::io::Read;
+    use std::{dbg, io::Read};
 
     #[test]
     fn test_deserialize_torrent_dyn() {
