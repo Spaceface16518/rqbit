@@ -146,7 +146,7 @@ pub type BencodeValueBorrowed<'a> = BencodeValue<ByteBuf<'a>>;
 pub type BencodeValueOwned = BencodeValue<ByteBufOwned>;
 
 // A wrapper to deserialize dyn values as strings.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AsDisplay<T>(T);
 
 impl<'de, T> From<&'de [u8]> for AsDisplay<T>
@@ -199,6 +199,7 @@ mod tests {
             .read_to_end(&mut buf)
             .unwrap();
 
+        dyn_from_bytes::<AsDisplay<ByteBuf>>(&buf).unwrap();
         let torrent_borrowed: BencodeValueBorrowed = from_bytes(&buf).unwrap();
         let torrent_owned: BencodeValueOwned = from_bytes(&buf).unwrap();
         dbg!(torrent_borrowed);
