@@ -22,3 +22,4 @@ atoi = { version = "3", default-features = false }
 thiserror = { version = "2", default-features = false }
 arrayvec.workspace = true
 anyhow = { version = "1", default-features = false }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }

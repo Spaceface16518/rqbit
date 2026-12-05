@@ -675,11 +675,9 @@ where
 mod tests {
     use alloc::{format, vec, vec::Vec};
     use buffers::ByteBuf;
-    #[cfg(feature = "std")]
     use buffers::ByteBufOwned;
 
     use crate::{WithRawBytes, from_bytes};
-    #[cfg(feature = "std")]
     use {
         super::{DEFAULT_MAX_DEPTH, Error},
         crate::{BencodeDeserializer, BencodeValue},
@@ -833,7 +831,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "std")]
     #[test]
     fn test_nesting_at_default_limit_parses() {
         fn nested(depth: usize) -> Vec<u8> {
@@ -861,7 +858,6 @@ mod tests {
         assert!(matches!(e.kind(), Error::DepthLimit(DEFAULT_MAX_DEPTH)));
     }
 
-    #[cfg(feature = "std")]
     #[test]
     fn test_nesting_depth_limit_configurable() {
         fn nested(depth: usize) -> Vec<u8> {
@@ -883,7 +879,6 @@ mod tests {
         drop(v);
     }
 
-    #[cfg(feature = "std")]
     #[test]
     fn test_nesting_unbalanced_deep_no_overflow() {
         // A payload of bare 'l' bytes (no terminators): the old parser

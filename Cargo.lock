@@ -3115,6 +3115,7 @@ dependencies = [
  "arrayvec",
  "atoi 3.1.1",
  "bytes",
+ "hashbrown 0.17.1",
  "librqbit-buffers",
  "librqbit-clone-to-owned",
  "serde",

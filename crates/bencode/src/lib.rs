@@ -1,17 +1,15 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! With default features disabled, typed decoding and encoding into a byte vector use `alloc`.
-//! Dynamic values and streaming to an I/O writer are available with `std`.
+//! Typed and dynamic values can be decoded and encoded with `alloc`.
+//! Enable `std` (the default) to also encode to an I/O writer.
 
 extern crate alloc;
 
-#[cfg(feature = "std")]
 mod bencode_value;
 mod deserialize;
 pub mod raw_value;
 mod serialize;
 
-#[cfg(feature = "std")]
 pub use bencode_value::*;
 pub use deserialize::{
     BencodeDeserializer, DEFAULT_MAX_DEPTH, Error as DeserializeError,
