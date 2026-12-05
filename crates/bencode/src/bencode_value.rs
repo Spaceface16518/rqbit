@@ -185,7 +185,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::serialize::bencode_serialize_to_writer;
+    use crate::serialize::bencode_serialize_to_vec;
 
     use super::*;
     use std::{dbg, io::Read};
@@ -218,7 +218,7 @@ mod tests {
         let torrent: BencodeValueBorrowed = from_bytes(&buf).unwrap();
 
         let mut buf = Vec::<u8>::new();
-        bencode_serialize_to_writer(&torrent, &mut buf).unwrap();
+        bencode_serialize_to_vec(&torrent, &mut buf).unwrap();
 
         let new_torrent = from_bytes(&buf).unwrap();
         assert_eq!(torrent, new_torrent);
@@ -237,7 +237,7 @@ mod tests {
             missing: None,
         };
         let mut buf = Vec::<u8>::new();
-        bencode_serialize_to_writer(&test, &mut buf).unwrap();
+        bencode_serialize_to_vec(&test, &mut buf).unwrap();
         assert_eq!(&buf, b"d2:f1i100ee");
     }
 }

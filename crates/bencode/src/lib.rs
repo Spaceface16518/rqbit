@@ -1,7 +1,8 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! Serde bencode with borrowed input and raw encoded values. Disabling the
-//! default `std` feature uses `alloc`, BTreeMap dictionaries and no_std_io2 writers.
+//! Serde bencode with borrowed input and raw encoded values. With `std` disabled,
+//! dictionaries use `alloc::collections::BTreeMap` and [`bencode_serialize_to_vec`]
+//! appends encoded bytes to a caller-provided vector.
 extern crate alloc;
 
 #[cfg(all(test, not(feature = "std")))]
@@ -18,6 +19,8 @@ pub use deserialize::{
     ErrorWithContext as DeserializeErrorWithContext, WithRawBytes, from_bytes,
     from_bytes_with_rest,
 };
-pub use serialize::{Error as SerializeError, bencode_serialize_to_writer};
+#[cfg(feature = "std")]
+pub use serialize::bencode_serialize_to_writer;
+pub use serialize::{Error as SerializeError, bencode_serialize_to_vec};
 
 pub use buffers::{ByteBuf, ByteBufOwned};

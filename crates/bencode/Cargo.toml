@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = ["std"]
-std = ["serde/std", "buffers/std", "clone_to_owned/std", "bytes/std", "atoi/std", "thiserror/std", "arrayvec/std", "anyhow/std", "no_std_io2/std"]
+std = ["serde/std", "buffers/std", "clone_to_owned/std", "bytes/std", "atoi/std", "thiserror/std", "arrayvec/std", "anyhow/std"]
 
 [dependencies]
 serde = { version = "1", default-features = false, features = ["alloc"] }
@@ -22,4 +22,3 @@ atoi = { version = "3", default-features = false }
 thiserror = { version = "2", default-features = false }
 arrayvec.workspace = true
 anyhow = { version = "1", default-features = false }
-no_std_io2 = { version = "0.9", features = ["alloc"] }
